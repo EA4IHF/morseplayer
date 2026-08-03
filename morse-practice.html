@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morse Listening Practice</title>
+<style>
+  /* ============================================================
+     DESIGN TOKENS
+     Instrument-panel aesthetic borrowed from mechanical split-flap
+     departure boards and telegraph receivers: near-black housing,
+     ivory flap paper, amber signal-lamp accent, monospace type.
+     ============================================================ */
+  :root {
+    --bg: #0a0c0b;
+    --panel: #14100f;
+    --panel-2: #15181a;
+    --panel-border: #292f2c;
+    --ink: #eae4d6;      /* flap "paper" color */
+    --muted: #7d8683;
+    --amber: #e8a33d;    /* signal-lamp accent */
+    --amber-dim: #6b4c22;
+    --flap-face: #1b1d1d;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(ellipse at top, #14181a 0%, var(--bg) 65%);
+    color: var(--ink);
+    font-family: 'Courier New', Consolas, Menlo, monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.8rem;
+    padding: 2rem 1rem;
+  }
+
+  .eyebrow {
+    font-size: 0.7rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.4rem;
+    display: block;
+  }
+
+  /* ---------------- Controls panel ---------------- */
+  .controls-panel {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.6rem;
+    align-items: flex-end;
+    justify-content: center;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 4px;
+    padding: 1rem 1.4rem;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  .field { display: flex; flex-direction: column; gap: 0.4rem; }
+
+  .file-label {
+    background: var(--panel-2);
+    color: var(--ink);
+    padding: 0.55rem 1rem;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    letter-spacing: 0.04em;
+    border: 1px solid var(--panel-border);
+    transition: border-color .15s, color .15s;
+    white-space: nowrap;
+  }
+  .file-label:hover { border-color: var(--amber-dim); color: var(--amber); }
+  #fileInput { display: none; }
+  .file-name {
+    font-size: 0.78rem;
+    color: var(--muted);
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  select {
+    background: var(--panel-2);
+    color: var(--ink);
+    border: 1px solid var(--panel-border);
+    border-radius: 3px;
+    padding: 0.5rem 0.6rem;
+    font-family: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+  select:focus, .file-label:focus-within, button:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  /* ---------------- Flip-clock housing ---------------- */
+  .housing {
+    position: relative;
+    padding: 22px;
+    background: linear-gradient(180deg, #17191a, #101211);
+    border-radius: 10px;
+    border: 1px solid var(--panel-border);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.02);
+  }
+  /* small bolt details in the housing corners, purely decorative,
+     reinforcing the "physical instrument" read of the display */
+  .housing::before, .housing::after,
+  .housing .bolt-tr, .housing .bolt-bl {
+    content: "";
+    position: absolute;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #34383a;
+    box-shadow: inset 0 1px 1px rgba(0,0,0,0.8), 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .housing::before { top: 10px; left: 10px; }
+  .housing::after { bottom: 10px; right: 10px; }
+  .housing .bolt-tr { top: 10px; right: 10px; }
+  .housing .bolt-bl { bottom: 10px; left: 10px; }
+
+  .flip-card-container {
+    width: clamp(200px, 40vw, 340px);
+    height: clamp(270px, 54vw, 460px);
+    /* perspective gives the rotating flaps a believable sense of depth */
+    perspective: 1400px;
+  }
+
+  .flip-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 6px;
+    background: var(--flap-face);
+    /* Nothing animated may ever be visible past the card's own bounds */
+    overflow: hidden;
+  }
+  /* box-sizing: border-box is required on every layer and pseudo-element
+     of the flip clock so that borders/padding never push a layer's
+     rendered box outside its declared 50%-height slot. */
+  .flip-card, .flip-card *, .flip-card *::before, .flip-card *::after {
+    box-sizing: border-box;
+  }
+
+  /* Hairline crease across the middle of the card, drawn above every
+     layer so the seam between the two flap halves always looks clean. */
+  .flip-card::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 1px);
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: rgba(0,0,0,0.7);
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  /* A "half" is one of the two horizontal slots (top or bottom) that
+     make up the card. Each half clips its contents with overflow:hidden
+     so only that half of the full-size glyph is ever shown. */
+  .half {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 50%;
+    overflow: hidden;
+  }
+  .top-half { top: 0; }
+  .bottom-half { top: 50%; }
+
+  /* The glyph is rendered at full card height (200% of a half-height
+     parent) and centered, then shifted so that only its top or bottom
+     half falls inside the clipping half above it. This is the classic
+     split-flap trick for showing "half a character" cleanly. */
+  .glyph {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 200%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: clamp(100px, 24vw, 230px);
+    color: var(--ink);
+    user-select: none;
+  }
+  .top-half .glyph { top: 0; }        /* upper half of the character shows */
+  .bottom-half .glyph { top: -100%; } /* lower half of the character shows */
+
+  .card__top, .card__bottom, .card__back-bottom { background: var(--flap-face); }
+  .card__top { z-index: 1; }
+  .card__bottom { z-index: 1; }
+
+  /* card__back: a full-card safety layer sitting behind everything.
+     Its bottom half (card__back-bottom) always mirrors whatever the
+     visible bottom half should show, so if any sub-pixel gap ever
+     opens up during the 3D rotation, it reveals matching flap color
+     instead of the page background (i.e. never a black rectangle). */
+  .card__back { position: absolute; inset: 0; z-index: 0; }
+  .card__back-bottom { z-index: 0; }
+
+  .card__top-flip, .card__bottom-flip {
+    background: var(--flap-face);
+    /* Safety net: these flaps are single-sided (front face only), so a
+       "back" should never be visible -- but backface-visibility:hidden
+       guarantees that even in edge cases nothing mirrored ever shows. */
+    backface-visibility: hidden;
+  }
+  .card__top-flip {
+    z-index: 3;
+    transform-origin: center bottom; /* hinge sits on the card's crease */
+    transform: rotateX(0deg);        /* resting: lying flat, fully visible */
+  }
+  .card__bottom-flip {
+    z-index: 2;
+    transform-origin: center top;    /* hinge sits on the card's crease */
+    transform: rotateX(90deg);       /* resting: folded flat, hidden */
+  }
+
+  /* ----------------------------------------------------------------
+     Flip animation.
+     flipTop:    the top flap folds AWAY from the viewer, 0deg -> -90deg,
+                 becoming edge-on (invisible) by the animation's midpoint.
+                 The moment it disappears, the static card__top underneath
+                 -- already carrying the NEW character -- is revealed.
+     flipBottom: the bottom flap starts folded away (90deg, invisible)
+                 and swings back down into place, 90deg -> 0deg, during
+                 the animation's second half, covering the old bottom
+                 half with the new one as it settles flush.
+     Both run across one continuous 600ms timeline so the two halves
+     read as a single mechanical flip, top-then-bottom.
+     ---------------------------------------------------------------- */
+  @keyframes flipTop {
+    0%   { transform: rotateX(0deg); }
+    50%  { transform: rotateX(-90deg); }
+    100% { transform: rotateX(-90deg); }
+  }
+  @keyframes flipBottom {
+    0%   { transform: rotateX(90deg); }
+    50%  { transform: rotateX(90deg); }
+    100% { transform: rotateX(0deg); }
+  }
+  .flip-card.flipping .card__top-flip {
+    animation: flipTop 0.6s ease-in forwards;
+  }
+  .flip-card.flipping .card__bottom-flip {
+    animation: flipBottom 0.6s ease-out forwards;
+  }
+
+  /* ---------------- Playback panel ---------------- */
+  .playback-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 4px;
+    padding: 1.2rem 1.6rem;
+    width: min(92vw, 400px);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  .buttons-row { display: flex; gap: 0.7rem; }
+  button {
+    background: var(--panel-2);
+    color: var(--ink);
+    border: 1px solid var(--panel-border);
+    border-radius: 3px;
+    padding: 0.55rem 1rem;
+    font-family: inherit;
+    font-size: 0.82rem;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: border-color .15s, color .15s, transform .08s;
+  }
+  button:hover:not(:disabled) { border-color: var(--amber-dim); color: var(--amber); }
+  button:active:not(:disabled) { transform: scale(0.96); }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .progress-row { width: 100%; }
+  .progress-bar-track {
+    width: 100%; height: 8px;
+    background: var(--panel-2);
+    border: 1px solid var(--panel-border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--amber-dim), var(--amber));
+    transition: width 0.1s linear;
+  }
+
+  .status-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #3a3f3c;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.5);
+  }
+  .status-dot.active {
+    background: var(--amber);
+    box-shadow: 0 0 8px 2px rgba(232,163,61,0.7);
+    animation: pulse 1s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+  #statusText { color: var(--ink); font-weight: 700; }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ===================== Controls: file, speed, tone ===================== -->
+  <div class="controls-panel">
+    <div class="field">
+      <span class="eyebrow">Source file</span>
+      <label class="file-label" for="fileInput">Choose .txt file</label>
+      <input type="file" id="fileInput" accept=".txt,text/plain">
+    </div>
+    <div class="field">
+      <span class="eyebrow">Loaded</span>
+      <span class="file-name" id="fileName">No file selected</span>
+    </div>
+    <div class="field">
+      <span class="eyebrow">Speed</span>
+      <select id="speedSelect">
+        <option value="15">15 WPM</option>
+        <option value="20" selected>20 WPM</option>
+        <option value="25">25 WPM</option>
+      </select>
+    </div>
+    <div class="field">
+      <span class="eyebrow">Tone</span>
+      <select id="toneSelect">
+        <option value="500">500 Hz</option>
+        <option value="600" selected>600 Hz</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- ===================== Split-flap character display ===================== -->
+  <div class="housing">
+    <span class="bolt-tr"></span><span class="bolt-bl"></span>
+    <div class="flip-card-container">
+      <div class="flip-card" id="flipCard">
+
+        <!-- Safety background layer: always mirrors the pre-commit bottom half -->
+        <div class="card__back">
+          <div class="card__back-bottom half bottom-half" id="backBottom">
+            <span class="glyph" id="backBottomGlyph"></span>
+          </div>
+        </div>
+
+        <!-- Static layers: what the card shows at rest -->
+        <div class="card__top half top-half" id="cardTop">
+          <span class="glyph" id="cardTopGlyph"></span>
+        </div>
+        <div class="card__bottom half bottom-half" id="cardBottom">
+          <span class="glyph" id="cardBottomGlyph"></span>
+        </div>
+
+        <!-- Animated flap layers -->
+        <div class="card__top-flip half top-half" id="topFlip">
+          <span class="glyph" id="topFlipGlyph"></span>
+        </div>
+        <div class="card__bottom-flip half bottom-half" id="bottomFlip">
+          <span class="glyph" id="bottomFlipGlyph"></span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+  <span class="sr-only" id="srAnnounce" aria-live="polite"></span>
+
+  <!-- ===================== Playback controls ===================== -->
+  <div class="playback-panel">
+    <div class="buttons-row">
+      <button id="playBtn" disabled>&#9654; Play</button>
+      <button id="pauseBtn" disabled>&#10074;&#10074; Pause</button>
+      <button id="stopBtn" disabled>&#9632; Stop</button>
+    </div>
+    <div class="progress-row">
+      <div class="progress-bar-track"><div class="progress-bar-fill" id="progressFill"></div></div>
+    </div>
+    <div class="status-row">
+      <span class="status-dot" id="statusDot"></span>
+      <span>Status:</span> <span id="statusText">Ready</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================================================================
+     MORSE CODE TABLE (International Morse Code)
+     Any character typed in the source file that isn't a key here
+     (after upper-casing) is ignored, per the app's requirements.
+     ================================================================ */
+  var MORSE_MAP = {
+    'A':'.-',    'B':'-...',  'C':'-.-.',  'D':'-..',   'E':'.',
+    'F':'..-.',  'G':'--.',   'H':'....',  'I':'..',    'J':'.---',
+    'K':'-.-',   'L':'.-..',  'M':'--',    'N':'-.',    'O':'---',
+    'P':'.--.',  'Q':'--.-',  'R':'.-.',   'S':'...',   'T':'-',
+    'U':'..-',   'V':'...-',  'W':'.--',   'X':'-..-',  'Y':'-.--',
+    'Z':'--..',
+    '0':'-----', '1':'.----', '2':'..---', '3':'...--', '4':'....-',
+    '5':'.....', '6':'-....', '7':'--...', '8':'---..', '9':'----.',
+    '.':'.-.-.-', ',':'--..--', '?':'..--..', "'":'.----.', '!':'-.-.--',
+    '/':'-..-.', '(':'-.--.', ')':'-.--.-', '&':'.-...', ':':'---...',
+    ';':'-.-.-.', '=':'-...-', '+':'.-.-.', '-':'-....-', '_':'..--.-',
+    '"':'.-..-.', '$':'...-..-', '@':'.--.-.'
+  };
+
+  /* ================================================================
+     TIMING (morse-pro conventions)
+     - dot duration      = 1.2 / WPM seconds   (the "PARIS" WPM standard:
+                            one dot = one unit, and the word "PARIS" plus
+                            a trailing word gap totals 50 units, so
+                            unit_seconds = 60 / (WPM * 50) = 1.2 / WPM)
+     - dash duration      = 3 dots
+     - intra-char gap      = 1 dot   (between symbols of the same letter)
+     - char gap            = 3 dots  (between letters within a word)
+     - word gap            = 7 dots  (between words)
+     On top of that, this app inserts an extra fixed 200ms of silence
+     after every character purely so the ~600ms split-flap animation
+     has room to visually settle before attention moves to the next
+     character -- it is a UI concession, not part of standard timing.
+     ================================================================ */
+  var DISPLAY_GAP = 0.2; // seconds, fixed regardless of WPM
+
+  function getTiming(wpm) {
+    var dot = 1.2 / wpm;
+    return {
+      dot: dot,
+      dash: dot * 3,
+      intraCharGap: dot * 1,
+      charGap: dot * 3,
+      wordGap: dot * 7
+    };
+  }
+
+  /* Build a flat timeline for the whole text: one entry per playable
+     character, carrying both the audio tone offsets (for the Web
+     Audio oscillator) and the display start time (for the flip card
+     and progress bar). Unsupported characters are dropped; runs of
+     whitespace collapse into word boundaries. */
+  function buildSchedule(text, wpm) {
+    var t = getTiming(wpm);
+    var rawWords = text.split(/\s+/).filter(function (w) { return w.length > 0; });
+
+    var words = rawWords.map(function (w) {
+      return w.toUpperCase().split('').filter(function (ch) {
+        return MORSE_MAP.hasOwnProperty(ch);
+      });
+    }).filter(function (w) { return w.length > 0; });
+
+    var schedule = [];
+    var time = 0;
+
+    words.forEach(function (word, wIdx) {
+      word.forEach(function (ch, cIdx) {
+        var symbols = MORSE_MAP[ch];
+        var charStart = time;
+        var tones = [];
+
+        for (var i = 0; i < symbols.length; i++) {
+          var dur = symbols[i] === '.' ? t.dot : t.dash;
+          tones.push({ start: time, end: time + dur });
+          time += dur;
+          if (i < symbols.length - 1) time += t.intraCharGap;
+        }
+
+        var isLastCharOfWord = cIdx === word.length - 1;
+        var gap = isLastCharOfWord ? t.wordGap : t.charGap;
+        time += gap;
+        time += DISPLAY_GAP; // fixed 200ms buffer for the flip animation
+
+        schedule.push({ char: ch, morse: symbols, start: charStart, end: time, tones: tones });
+      });
+    });
+
+    return { schedule: schedule, totalDuration: time };
+  }
+
+  /* ================================================================
+     DOM REFERENCES
+     ================================================================ */
+  var fileInput = document.getElementById('fileInput');
+  var fileNameEl = document.getElementById('fileName');
+  var speedSelect = document.getElementById('speedSelect');
+  var toneSelect = document.getElementById('toneSelect');
+
+  var playBtn = document.getElementById('playBtn');
+  var pauseBtn = document.getElementById('pauseBtn');
+  var stopBtn = document.getElementById('stopBtn');
+  var progressFill = document.getElementById('progressFill');
+  var statusText = document.getElementById('statusText');
+  var statusDot = document.getElementById('statusDot');
+  var srAnnounce = document.getElementById('srAnnounce');
+
+  var flipCardEl = document.getElementById('flipCard');
+  var cardTopGlyph = document.getElementById('cardTopGlyph');
+  var cardBottomGlyph = document.getElementById('cardBottomGlyph');
+  var backBottomGlyph = document.getElementById('backBottomGlyph');
+  var topFlipGlyph = document.getElementById('topFlipGlyph');
+  var bottomFlipGlyph = document.getElementById('bottomFlipGlyph');
+
+  /* ================================================================
+     PLAYBACK STATE
+     ================================================================ */
+  var currentText = '';
+  var schedule = [];
+  var totalDuration = 0;
+
+  var playState = 'stopped';     // 'stopped' | 'playing' | 'paused'
+  var pausedTime = 0;            // elapsed seconds into the schedule
+  var currentCharIndex = -1;     // index of the last character flipped in
+  var rafId = null;
+
+  var audioCtx = null;
+  var oscillator = null;
+  var gainNode = null;
+  var playbackStartCtxTime = 0;  // audioCtx.currentTime when this play segment began
+
+  /* ================================================================
+     WEB AUDIO ENGINE
+     A single oscillator + gain node is used per play segment. Rather
+     than starting/stopping the oscillator for every dot and dash, its
+     gain is automated up and down for each tone -- this is cheaper and
+     avoids the audible clicks that repeatedly starting/stopping an
+     oscillator can cause.
+     ================================================================ */
+  var RAMP = 0.003; // 3ms fade in/out per tone edge, to avoid clicks
+
+  function ensureAudioContext() {
+    if (!audioCtx) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    return audioCtx;
+  }
+
+  function startOscillator(freq) {
+    var ctx = ensureAudioContext();
+    oscillator = ctx.createOscillator();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = freq;
+    gainNode = ctx.createGain();
+    gainNode.gain.setValueAtTime(0, ctx.currentTime); // start silent
+    oscillator.connect(gainNode);
+    gainNode.connect(ctx.destination);
+    oscillator.start();
+  }
+
+  function stopOscillator() {
+    if (oscillator) {
+      try { oscillator.stop(); } catch (e) { /* already stopped */ }
+      oscillator.disconnect();
+      oscillator = null;
+    }
+    if (gainNode) {
+      gainNode.disconnect();
+      gainNode = null;
+    }
+  }
+
+  /* Schedule gain-envelope bursts for every tone from `offset` onward.
+     `baseCtxTime` is the audioCtx time this play segment started at;
+     `offset` is the schedule-timeline position playback resumed from. */
+  function scheduleTones(baseCtxTime, offset, tones) {
+    tones.forEach(function (tone) {
+      if (tone.end <= offset) return; // fully in the past, nothing to play
+
+      var clippedStart = Math.max(tone.start, offset); // handles resuming mid-tone
+      var startAt = baseCtxTime + (clippedStart - offset);
+      var endAt = baseCtxTime + (tone.end - offset);
+      if (endAt <= startAt) return;
+
+      gainNode.gain.setValueAtTime(0, startAt);
+      gainNode.gain.linearRampToValueAtTime(1, startAt + RAMP);
+      gainNode.gain.setValueAtTime(1, Math.max(startAt + RAMP, endAt - RAMP));
+      gainNode.gain.linearRampToValueAtTime(0, endAt);
+    });
+  }
+
+  /* ================================================================
+     SPLIT-FLAP DISPLAY LOGIC
+     Only one character is ever shown, large, in the center of the page.
+
+     At rest, every layer (static top/bottom, back-bottom, and both
+     flaps) shows the SAME, currently "settled" character. To flip to
+     a new character:
+       1. The static top layer and the bottom flap are updated to the
+          NEW character immediately -- invisibly, because at that
+          instant they're still covered by the top flap (still old)
+          and the bottom flap is folded flat (hidden), respectively.
+       2. The .flipping class is added, starting both CSS animations.
+       3. flipTop folds the top flap away (0 -> -90deg) across the
+          first half of the 600ms timeline, revealing the new top half
+          underneath as it disappears.
+       4. flipBottom unfolds the bottom flap (90 -> 0deg) across the
+          second half of the timeline, revealing the new bottom half
+          as it swings down over the still-old static bottom layer.
+       5. After 600ms, the change is "committed": the static bottom
+          layer, the back-safety layer, and the top flap's own content
+          are all updated to the new character, and the flipping class
+          is removed. Because every layer's content matches at that
+          instant, the reset is visually silent.
+     If a new flip is requested before the previous one has committed
+     (i.e. characters arriving faster than 600ms apart), the previous
+     flip is committed immediately/synchronously first, so every flip
+     always starts from a fully-settled state and no layer is ever
+     left mid-rotation with stale content.
+     ================================================================ */
+  var flipCommitTimer = null;
+  var displayedChar = '';        // character currently "settled" on the card
+  var pendingChar = '';          // character the in-flight flip is animating toward
+
+  function setAllGlyphs(text) {
+    cardTopGlyph.textContent = text;
+    cardBottomGlyph.textContent = text;
+    backBottomGlyph.textContent = text;
+    topFlipGlyph.textContent = text;
+    bottomFlipGlyph.textContent = text;
+  }
+
+  function commitFlip(ch) {
+    cardBottomGlyph.textContent = ch;
+    backBottomGlyph.textContent = ch;
+    topFlipGlyph.textContent = ch;
+    flipCardEl.classList.remove('flipping');
+    displayedChar = ch;
+    flipCommitTimer = null;
+  }
+
+  function flipToChar(ch) {
+    // Finish any in-flight flip instantly before starting a new one.
+    if (flipCommitTimer !== null) {
+      clearTimeout(flipCommitTimer);
+      commitFlip(pendingChar);
+    }
+
+    cardTopGlyph.textContent = ch;    // hidden behind the (still old) top flap
+    bottomFlipGlyph.textContent = ch; // revealed by the bottom flap in phase 2
+    pendingChar = ch;
+
+    // Force a reflow so the animation restarts cleanly even if the
+    // previous flip's class was only just removed.
+    flipCardEl.classList.remove('flipping');
+    void flipCardEl.offsetWidth;
+    flipCardEl.classList.add('flipping');
+
+    flipCommitTimer = setTimeout(function () { commitFlip(ch); }, 600);
+
+    srAnnounce.textContent = ch;
+  }
+
+  function resetFlipDisplay() {
+    if (flipCommitTimer !== null) { clearTimeout(flipCommitTimer); flipCommitTimer = null; }
+    flipCardEl.classList.remove('flipping');
+    setAllGlyphs('');
+    displayedChar = '';
+    pendingChar = '';
+    srAnnounce.textContent = '';
+  }
+
+  /* ================================================================
+     PLAYBACK CONTROL
+     ================================================================ */
+  function updateProgress(elapsed) {
+    var pct = totalDuration > 0 ? Math.min(100, (elapsed / totalDuration) * 100) : 0;
+    progressFill.style.width = pct + '%';
+  }
+
+  function updateStatus(s) {
+    statusText.textContent = s;
+    statusDot.classList.toggle('active', s === 'Playing');
+  }
+
+  function findIndexAtOrBefore(elapsed) {
+    var idx = -1;
+    for (var i = 0; i < schedule.length; i++) {
+      if (schedule[i].start <= elapsed) idx = i; else break;
+    }
+    return idx;
+  }
+
+  function currentElapsed() {
+    if (playState === 'playing') {
+      return pausedTime + (audioCtx.currentTime - playbackStartCtxTime);
+    }
+    return pausedTime;
+  }
+
+  function playFromCurrentPosition() {
+    if (schedule.length === 0) return;
+    var ctx = ensureAudioContext();
+    if (ctx.state === 'suspended') ctx.resume();
+
+    startOscillator(Number(toneSelect.value));
+    playbackStartCtxTime = ctx.currentTime;
+
+    var allTones = [];
+    for (var i = 0; i < schedule.length; i++) {
+      allTones = allTones.concat(schedule[i].tones);
+    }
+    scheduleTones(playbackStartCtxTime, pausedTime, allTones);
+
+    // Sync the "last character shown" pointer to the resume position.
+    // At a fresh start (pausedTime === 0) leave it at -1 so the very
+    // first character still plays its flip-in animation on the next
+    // tick; when resuming mid-playback, sync silently so the already
+    // displayed character isn't re-flipped.
+    currentCharIndex = pausedTime === 0 ? -1 : findIndexAtOrBefore(pausedTime);
+
+    playState = 'playing';
+    updateStatus('Playing');
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function tick() {
+    if (playState !== 'playing') return;
+    var elapsed = pausedTime + (audioCtx.currentTime - playbackStartCtxTime);
+    updateProgress(elapsed);
+
+    while (currentCharIndex + 1 < schedule.length && schedule[currentCharIndex + 1].start <= elapsed) {
+      currentCharIndex++;
+      flipToChar(schedule[currentCharIndex].char);
+    }
+
+    if (elapsed >= totalDuration) {
+      finishPlayback();
+      return;
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function pausePlayback() {
+    if (playState !== 'playing') return;
+    pausedTime = pausedTime + (audioCtx.currentTime - playbackStartCtxTime);
+    stopOscillator();
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    playState = 'paused';
+    updateStatus('Paused');
+  }
+
+  function resetPlaybackMechanics() {
+    stopOscillator();
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    pausedTime = 0;
+    currentCharIndex = -1;
+    playState = 'stopped';
+    updateProgress(0);
+    resetFlipDisplay();
+  }
+
+  function finishPlayback() {
+    resetPlaybackMechanics();
+    updateStatus('Stopped');
+  }
+
+  /* Rebuilds the timeline when WPM changes, preserving the current
+     playback position proportionally so changing speed mid-playback
+     doesn't jump the listener back to the start. */
+  function rebuildScheduleForNewWpm() {
+    if (!currentText) return;
+    var wasPlaying = playState === 'playing';
+    var fraction = totalDuration > 0 ? (currentElapsed() / totalDuration) : 0;
+
+    if (wasPlaying) {
+      stopOscillator();
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    }
+
+    var wpm = Number(speedSelect.value);
+    var built = buildSchedule(currentText, wpm);
+    schedule = built.schedule;
+    totalDuration = built.totalDuration;
+    pausedTime = fraction * totalDuration;
+    updateProgress(pausedTime);
+
+    if (wasPlaying) {
+      playFromCurrentPosition();
+    }
+    // If paused or stopped, playState is left as-is: pausedTime has
+    // already been rescaled above, so the next Play press picks up
+    // from the correct proportional position at the new speed.
+  }
+
+  /* ================================================================
+     EVENT WIRING
+     ================================================================ */
+  fileInput.addEventListener('change', function (e) {
+    var file = e.target.files[0];
+    if (!file) return;
+
+    var reader = new FileReader();
+    reader.onload = function (evt) {
+      currentText = String(evt.target.result || '');
+      fileNameEl.textContent = file.name;
+
+      resetPlaybackMechanics();
+
+      var wpm = Number(speedSelect.value);
+      var built = buildSchedule(currentText, wpm);
+      schedule = built.schedule;
+      totalDuration = built.totalDuration;
+
+      var hasContent = schedule.length > 0;
+      playBtn.disabled = !hasContent;
+      pauseBtn.disabled = !hasContent;
+      stopBtn.disabled = !hasContent;
+
+      updateStatus(hasContent ? 'Ready' : 'Ready');
+      if (!hasContent) {
+        alert('No playable characters were found in that file.');
+      }
+    };
+    reader.onerror = function () {
+      updateStatus('Ready');
+      alert('Could not read that file. Please choose a plain .txt file.');
+    };
+    reader.readAsText(file);
+  });
+
+  speedSelect.addEventListener('change', rebuildScheduleForNewWpm);
+
+  toneSelect.addEventListener('change', function () {
+    // Tone only affects oscillator frequency, not timing, so a live
+    // playback can simply be re-tuned without touching the schedule.
+    if (oscillator && audioCtx) {
+      oscillator.frequency.setValueAtTime(Number(toneSelect.value), audioCtx.currentTime);
+    }
+  });
+
+  playBtn.addEventListener('click', function () {
+    if (schedule.length === 0 || playState === 'playing') return;
+    playFromCurrentPosition();
+  });
+
+  pauseBtn.addEventListener('click', function () {
+    pausePlayback();
+  });
+
+  stopBtn.addEventListener('click', function () {
+    resetPlaybackMechanics();
+    updateStatus('Stopped');
+  });
+
+  // Initial state
+  updateStatus('Ready');
+  updateProgress(0);
+})();
+</script>
+</body>
+</html>
