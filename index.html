@@ -4,15 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Morse Code Player by EA4IHF</title>
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
         body {
             background-color: #0d1117;
             color: #c9d1d9;
-            font-family: 'Inter', sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             min-height: 100vh;
             margin: 0;
             display: flex;
@@ -21,18 +24,27 @@
             padding: 1.5rem;
         }
 
+        h1, p {
+            margin: 0;
+        }
+
+        button, select, input {
+            font-family: inherit;
+        }
+
         .card {
             width: 100%;
             max-width: 800px;
             background-color: #161b22;
+            border: 1px solid #30363d;
             border-radius: 1.5rem;
-            padding: 2.5rem;
+            padding: clamp(1.5rem, 4vw, 2.5rem);
             box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
         }
 
         .title {
             color: #58a6ff;
-            font-size: 2.5rem;
+            font-size: clamp(1.75rem, 5vw, 2.5rem);
             font-weight: 700;
             line-height: 1.2;
             text-align: center;
@@ -44,6 +56,7 @@
             margin-top: 0.75rem;
             margin-bottom: 2rem;
             font-size: 1rem;
+            line-height: 1.5;
         }
 
         .controls-row {
@@ -51,7 +64,7 @@
             flex-wrap: wrap;
             justify-content: center;
             align-items: center;
-            gap: 1.5rem;
+            gap: 1.25rem;
             margin-bottom: 1.5rem;
         }
 
@@ -80,6 +93,11 @@
             box-shadow: 0 6px 16px rgba(88, 166, 255, 0.35);
         }
 
+        .file-upload-wrapper:focus-within {
+            outline: 2px solid #58a6ff;
+            outline-offset: 3px;
+        }
+
         .file-label-text {
             overflow: hidden;
             text-overflow: ellipsis;
@@ -105,21 +123,13 @@
             font-size: 0.95rem;
             font-weight: 500;
             cursor: pointer;
-            outline: none;
             transition: border-color 0.2s ease;
         }
 
-        .speed-select:focus {
+        .speed-select:focus-visible {
+            outline: 2px solid #58a6ff;
+            outline-offset: 2px;
             border-color: #58a6ff;
-        }
-
-        @keyframes subtlePulse {
-            from {
-                transform: scale(1);
-            }
-            to {
-                transform: scale(1.05);
-            }
         }
 
         .btn {
@@ -131,17 +141,21 @@
             color: #ffffff;
             cursor: pointer;
             box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
-            transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+            transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
         }
 
-        .btn:not(:disabled) {
-            animation: subtlePulse 1s ease-in-out infinite alternate;
+        .btn:focus-visible {
+            outline: 2px solid #58a6ff;
+            outline-offset: 2px;
         }
 
         .btn:not(:disabled):hover {
-            animation: none;
             transform: translateY(-2px);
             box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+        }
+
+        .btn:not(:disabled):active {
+            transform: translateY(0);
         }
 
         .btn:disabled {
@@ -149,7 +163,6 @@
             cursor: not-allowed;
             transform: none;
             box-shadow: none;
-            animation: none;
         }
 
         .btn-green {
@@ -191,12 +204,11 @@
             align-items: center;
             justify-content: flex-end;
             padding: 0 1.25rem;
-            box-sizing: border-box;
         }
 
         .banner-text {
-            font-family: Arial, sans-serif;
-            font-size: 3rem;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: clamp(2rem, 6vw, 3rem);
             font-weight: 700;
             color: #ffffff;
             white-space: nowrap;
@@ -209,6 +221,15 @@
             text-align: center;
             font-size: 0.95rem;
         }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn, .file-upload-wrapper, .speed-select {
+                transition: none;
+            }
+            .btn:not(:disabled):hover, .file-upload-wrapper:hover {
+                transform: none;
+            }
+        }
     </style>
 </head>
 <body>
@@ -219,7 +240,7 @@
         <div class="controls-row">
             <label class="file-upload-wrapper" id="fileLabel">
                 <span class="file-label-text" id="fileLabelText">Choose File</span>
-                <input type="file" accept=".txt" class="file-input" id="fileInput">
+                <input type="file" accept=".txt,text/plain" class="file-input" id="fileInput">
             </label>
 
             <select id="presetSelect" class="speed-select" aria-label="Practice preset">
@@ -243,11 +264,11 @@
             <button type="button" id="saveWavBtn" class="btn btn-blue" disabled>Save as WAV</button>
         </div>
 
-        <div class="banner" aria-live="polite">
+        <div class="banner" role="region" aria-label="Played Morse characters">
             <div class="banner-text" id="bannerText"></div>
         </div>
 
-        <p class="status-line" id="statusLine">Please select a file or preset to begin.</p>
+        <p class="status-line" id="statusLine" role="status" aria-live="polite">Please select a file or preset to begin.</p>
     </main>
 
     <script>
@@ -255,10 +276,10 @@
             const MORSE_TABLE = {
                 'A': '.-',    'B': '-...',  'C': '-.-.',  'D': '-..',   'E': '.',
                 'F': '..-.',  'G': '--.',   'H': '....',  'I': '..',    'J': '.---',
-                'K': '-.-',   'L': '.-..',  'M': '--',    'N': '-.',    'O': '---',
-                'P': '.--.',  'Q': '--.-',  'R': '.-.',   'S': '...',   'T': '-',
-                'U': '..-',   'V': '...-',  'W': '.--',   'X': '-..-',  'Y': '-.--',
-                'Z': '--..',
+                'K': '-.-',   'L': '.-..',  'M': '--',    'N': '-.',    'Ñ': '--.--',
+                'O': '---',   'P': '.--.',  'Q': '--.-',  'R': '.-.',   'S': '...',
+                'T': '-',     'U': '..-',   'V': '...-',  'W': '.--',   'X': '-..-',
+                'Y': '-.--',  'Z': '--..',
                 '0': '-----', '1': '.----', '2': '..---', '3': '...--', '4': '....-',
                 '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.',
                 '.': '.-.-.-', ',': '--..--', '?': '..--..', "'": '.----.', '!': '-.-.--',
@@ -272,6 +293,19 @@
             const RAMP_SEC = 0.005; // 5 ms attack/release
             const LEAD_IN_SEC = 0.1;
             const WAV_SAMPLE_RATE = 44100;
+            const MAX_BANNER_NODES = 120;
+
+            const PRESET_POOLS = {
+                numbers: '0123456789',
+                letters: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+                alphanumeric: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+            };
+
+            const PRESET_LABELS = {
+                numbers: 'Numbers',
+                letters: 'Letters',
+                alphanumeric: 'Numbers and Letters'
+            };
 
             const fileInput = document.getElementById('fileInput');
             const fileLabelText = document.getElementById('fileLabelText');
@@ -284,30 +318,155 @@
             const bannerText = document.getElementById('bannerText');
             const statusLine = document.getElementById('statusLine');
 
-            let loadedText = '';
-            let characters = [];
+            let loadedCharacters = [];
+            let sourceName = 'morse_code_playback';
             let characterIndex = 0;
             let isPlaying = false;
-            let timeoutIds = [];
+            let isStarting = false;
 
             let audioContext = null;
             let oscillator = null;
             let gainNode = null;
 
+            let activeUiEvents = [];
+            let uiEventCursor = 0;
+            let rafId = null;
+            let finishTimeoutId = null;
+
             function setStatus(message) {
                 statusLine.textContent = message;
             }
 
-            function clearAllTimeouts() {
-                for (let i = 0; i < timeoutIds.length; i++) {
-                    clearTimeout(timeoutIds[i]);
+            /**
+             * Normalizes input text for Morse playback:
+             * - Collapses newlines, tabs, and repeated whitespace into single word spaces
+             * - Uppercases and folds accented Latin letters (e.g. Á -> A) while preserving Ñ
+             * - Filters out unsupported characters so playableCount is exact
+             */
+            function parsePlayableCharacters(rawText) {
+                if (typeof rawText !== 'string') return [];
+
+                const collapsed = rawText.replace(/\s+/g, ' ').trim().toUpperCase();
+                if (!collapsed) return [];
+
+                // Preserve Ñ before stripping combining diacritical marks
+                const placeholder = '\u0000';
+                const normalized = collapsed
+                    .replace(/Ñ/g, placeholder)
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .replace(new RegExp(placeholder, 'g'), 'Ñ');
+
+                const result = [];
+                for (const ch of normalized) {
+                    if (ch === ' ') {
+                        if (result.length > 0 && result[result.length - 1] !== ' ') {
+                            result.push(' ');
+                        }
+                    } else if (MORSE_TABLE[ch]) {
+                        result.push(ch);
+                    }
                 }
-                timeoutIds = [];
+
+                if (result.length > 0 && result[result.length - 1] === ' ') {
+                    result.pop();
+                }
+
+                return result;
             }
 
-            function initAudio() {
+            /**
+             * Shared ITU-R M.1677-1 Morse timeline builder used by both live Web Audio playback
+             * and WAV export so their timing is guaranteed identical:
+             * - dot = 1 unit, dash = 3 units
+             * - intra-character gap = 1 unit
+             * - inter-character gap = 3 units
+             * - inter-word gap = 7 units (total, not 3 + 7)
+             */
+            function buildMorseTimeline(chars, startIndex, wpm) {
+                const dotSec = 1.2 / wpm;
+                const dashSec = 3 * dotSec;
+                const tones = [];
+                const uiEvents = [];
+
+                let t = 0;
+                let hasPrevChar = false;
+                let pendingWordSpace = false;
+                let pendingSpaceIndex = -1;
+
+                for (let i = startIndex; i < chars.length; i++) {
+                    const ch = chars[i];
+
+                    if (ch === ' ') {
+                        if (hasPrevChar) {
+                            pendingWordSpace = true;
+                            pendingSpaceIndex = i;
+                        }
+                        continue;
+                    }
+
+                    const pattern = MORSE_TABLE[ch];
+                    if (!pattern) continue;
+
+                    if (hasPrevChar) {
+                        if (pendingWordSpace) {
+                            uiEvents.push({
+                                char: ' ',
+                                nextCharIndex: pendingSpaceIndex + 1,
+                                timeOffset: t + dotSec
+                            });
+                            t += 7 * dotSec;
+                            pendingWordSpace = false;
+                            pendingSpaceIndex = -1;
+                        } else {
+                            t += 3 * dotSec;
+                        }
+                    }
+
+                    for (let j = 0; j < pattern.length; j++) {
+                        const elemDur = pattern[j] === '-' ? dashSec : dotSec;
+                        tones.push({ start: t, duration: elemDur });
+                        t += elemDur;
+                        if (j < pattern.length - 1) {
+                            t += dotSec; // 1-dot inter-element gap
+                        }
+                    }
+
+                    // Display the character shortly after its final element completes
+                    uiEvents.push({
+                        char: ch,
+                        nextCharIndex: i + 1,
+                        timeOffset: t + dotSec
+                    });
+                    hasPrevChar = true;
+                }
+
+                // Brief trailing silence so playback/WAV ends cleanly after the last character
+                const totalDurationSec = hasPrevChar ? t + 3 * dotSec : 0;
+
+                return { tones, uiEvents, totalDurationSec };
+            }
+
+            function clearUiSync() {
+                if (rafId !== null) {
+                    cancelAnimationFrame(rafId);
+                    rafId = null;
+                }
+                if (finishTimeoutId !== null) {
+                    clearTimeout(finishTimeoutId);
+                    finishTimeoutId = null;
+                }
+                activeUiEvents = [];
+                uiEventCursor = 0;
+            }
+
+            async function initAudio() {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) {
+                    throw new Error('Web Audio API is not supported in this browser.');
+                }
+
                 if (!audioContext) {
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
                     audioContext = new AudioCtx();
                     oscillator = audioContext.createOscillator();
                     gainNode = audioContext.createGain();
@@ -323,8 +482,20 @@
                 }
 
                 if (audioContext.state === 'suspended') {
-                    audioContext.resume();
+                    await audioContext.resume();
                 }
+            }
+
+            function fadeOutAudio() {
+                if (!audioContext || !gainNode) return;
+                const now = audioContext.currentTime;
+                if (typeof gainNode.gain.cancelAndHoldAtTime === 'function') {
+                    gainNode.gain.cancelAndHoldAtTime(now);
+                } else {
+                    gainNode.gain.cancelScheduledValues(now);
+                    gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+                }
+                gainNode.gain.linearRampToValueAtTime(0, now + RAMP_SEC);
             }
 
             function teardownAudio() {
@@ -355,8 +526,27 @@
                 }
             }
 
+            function appendBannerChar(ch) {
+                const span = document.createElement('span');
+                span.textContent = ch === ' ' ? '\u00A0' : ch;
+                bannerText.appendChild(span);
+
+                while (bannerText.childNodes.length > MAX_BANNER_NODES) {
+                    bannerText.removeChild(bannerText.firstChild);
+                }
+            }
+
+            function flushDueUiEvents(currentAudioTime) {
+                while (uiEventCursor < activeUiEvents.length && activeUiEvents[uiEventCursor].displayAt <= currentAudioTime) {
+                    const ev = activeUiEvents[uiEventCursor];
+                    appendBannerChar(ev.char);
+                    characterIndex = ev.nextCharIndex;
+                    uiEventCursor++;
+                }
+            }
+
             function resetPlayback() {
-                clearAllTimeouts();
+                clearUiSync();
                 teardownAudio();
                 isPlaying = false;
                 characterIndex = 0;
@@ -366,16 +556,15 @@
                 pauseBtn.classList.add('hidden');
                 stopBtn.disabled = true;
 
-                const hasText = Boolean(loadedText);
+                const hasText = loadedCharacters.length > 0;
                 startBtn.disabled = !hasText;
                 saveWavBtn.disabled = !hasText;
             }
 
             /**
              * Click-free gain-ramp technique:
-             * Rather than starting/stopping an oscillator per dot or dash (which causes audible
-             * pops from abrupt waveform discontinuities), we ramp the GainNode smoothly from
-             * 0 -> 0.5 over 5 ms at tone start, hold at 0.5, and ramp 0.5 -> 0 over the final 5 ms.
+             * Ramps GainNode smoothly 0 -> TONE_GAIN over 5 ms at tone start, holds,
+             * and ramps TONE_GAIN -> 0 over the final 5 ms to prevent waveform clicks.
              */
             function scheduleTone(startTime, durationSec) {
                 const ramp = Math.min(RAMP_SEC, durationSec / 2);
@@ -388,72 +577,65 @@
             }
 
             /**
-             * Pre-scheduling approach:
-             * All remaining Morse tones are scheduled onto the Web Audio API's hardware-clocked
-             * timeline in a single pass with a 0.1 s lead-in. This avoids JS timer jitter at high
-             * WPM speeds; setTimeout is used only for syncing visual banner updates.
+             * Schedules all remaining Morse tones onto the Web Audio hardware clock in a single
+             * pass and drives visual banner updates via requestAnimationFrame synced to currentTime.
              */
             function schedulePlaybackFromIndex() {
                 const wpm = parseInt(speedSelect.value, 10);
-                const dotSec = 1.2 / wpm;
-                const dashSec = 3 * dotSec;
 
-                let audioTime = audioContext.currentTime + LEAD_IN_SEC;
-                const uiEvents = [];
-
-                for (let i = characterIndex; i < characters.length; i++) {
-                    const ch = characters[i];
-
-                    if (ch === ' ') {
-                        uiEvents.push({ char: ' ', displayAt: audioTime });
-                        audioTime += 7 * dotSec;
-                        continue;
-                    }
-
-                    const pattern = MORSE_TABLE[ch];
-                    if (!pattern) {
-                        // Unknown characters are skipped silently, but still advance characterIndex
-                        uiEvents.push({ char: null, displayAt: audioTime });
-                        continue;
-                    }
-
-                    for (let j = 0; j < pattern.length; j++) {
-                        const elemDur = pattern[j] === '-' ? dashSec : dotSec;
-                        scheduleTone(audioTime, elemDur);
-                        audioTime += elemDur + dotSec; // element + 1-dot inter-element gap
-                    }
-
-                    audioTime += 2 * dotSec; // +2 dots = 3-dot inter-letter gap total
-                    uiEvents.push({ char: ch, displayAt: audioTime });
+                // If resuming on a word space, display it immediately and advance to the next word
+                if (characterIndex > 0 && loadedCharacters[characterIndex] === ' ') {
+                    appendBannerChar(' ');
+                    characterIndex++;
                 }
 
-                const now = audioContext.currentTime;
-                for (let i = 0; i < uiEvents.length; i++) {
-                    const ev = uiEvents[i];
-                    const delayMs = Math.max(0, (ev.displayAt - now) * 1000);
-                    const id = setTimeout(() => {
-                        if (!isPlaying) return;
-                        if (ev.char !== null) {
-                            const span = document.createElement('span');
-                            if (ev.char === ' ') {
-                                span.innerHTML = '&nbsp;';
-                            } else {
-                                span.textContent = ev.char;
-                            }
-                            bannerText.appendChild(span);
-                        }
-                        characterIndex++;
-                    }, delayMs);
-                    timeoutIds.push(id);
+                const timeline = buildMorseTimeline(loadedCharacters, characterIndex, wpm);
+                if (timeline.tones.length === 0) {
+                    resetPlayback();
+                    setStatus('Playback finished!');
+                    return;
                 }
 
-                const finishDelayMs = Math.max(0, (audioTime - now) * 1000);
-                const finishId = setTimeout(() => {
+                const startTime = audioContext.currentTime + LEAD_IN_SEC;
+                for (let i = 0; i < timeline.tones.length; i++) {
+                    const tone = timeline.tones[i];
+                    scheduleTone(startTime + tone.start, tone.duration);
+                }
+
+                activeUiEvents = timeline.uiEvents.map((ev) => ({
+                    char: ev.char,
+                    nextCharIndex: ev.nextCharIndex,
+                    displayAt: startTime + ev.timeOffset
+                }));
+                uiEventCursor = 0;
+
+                const finishTime = startTime + timeline.totalDurationSec;
+
+                function tick() {
+                    if (!isPlaying || !audioContext) return;
+                    const now = audioContext.currentTime;
+                    flushDueUiEvents(now);
+                    if (now < finishTime) {
+                        rafId = requestAnimationFrame(tick);
+                    }
+                }
+                rafId = requestAnimationFrame(tick);
+
+                const finishDelayMs = Math.max(0, (finishTime - audioContext.currentTime) * 1000);
+                finishTimeoutId = setTimeout(() => {
                     if (!isPlaying) return;
+                    flushDueUiEvents(finishTime);
                     resetPlayback();
                     setStatus('Playback finished!');
                 }, finishDelayMs);
-                timeoutIds.push(finishId);
+            }
+
+            function sanitizeFilenameBase(name) {
+                return name
+                    .replace(/\.[^/.]+$/, '')
+                    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+                    .replace(/^_+|_+$/g, '')
+                    .slice(0, 40) || 'morse_code_playback';
             }
 
             fileInput.addEventListener('change', () => {
@@ -465,16 +647,29 @@
 
                 const reader = new FileReader();
                 reader.onload = (e) => {
-                    loadedText = typeof e.target.result === 'string' ? e.target.result : '';
+                    const raw = typeof e.target.result === 'string' ? e.target.result : '';
+                    loadedCharacters = parsePlayableCharacters(raw);
                     presetSelect.value = '';
+                    // Clear input value so re-selecting the same edited file triggers change again
+                    fileInput.value = '';
                     resetPlayback();
+
+                    if (loadedCharacters.length === 0) {
+                        sourceName = 'morse_code_playback';
+                        fileLabelText.textContent = 'Choose File';
+                        setStatus(`${file.name} contains no playable Morse characters.`);
+                        return;
+                    }
+
+                    sourceName = sanitizeFilenameBase(file.name);
                     fileLabelText.textContent = file.name;
                     setStatus(`${file.name} loaded. Ready to play.`);
                 };
                 reader.onerror = () => {
-                    loadedText = '';
-                    characters = [];
+                    loadedCharacters = [];
+                    sourceName = 'morse_code_playback';
                     fileLabelText.textContent = 'Choose File';
+                    fileInput.value = '';
                     resetPlayback();
                     const errMsg = reader.error ? reader.error.message : 'Unknown error';
                     setStatus(`Error reading file: ${errMsg}`);
@@ -483,12 +678,7 @@
             });
 
             function generatePresetText(preset) {
-                const pools = {
-                    numbers: '0123456789',
-                    letters: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-                    alphanumeric: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-                };
-                const charset = pools[preset];
+                const charset = PRESET_POOLS[preset];
                 if (!charset) return '';
 
                 const groups = [];
@@ -505,36 +695,40 @@
             presetSelect.addEventListener('change', () => {
                 const preset = presetSelect.value;
                 if (!preset) {
-                    loadedText = '';
-                    characters = [];
+                    loadedCharacters = [];
+                    sourceName = 'morse_code_playback';
                     resetPlayback();
                     setStatus('Please select a file or preset to begin.');
                     return;
                 }
 
-                const labels = {
-                    numbers: 'Numbers',
-                    letters: 'Letters',
-                    alphanumeric: 'Numbers and Letters'
-                };
-                loadedText = generatePresetText(preset);
+                loadedCharacters = parsePlayableCharacters(generatePresetText(preset));
+                sourceName = `morse_${preset}`;
                 fileInput.value = '';
                 fileLabelText.textContent = 'Choose File';
                 resetPlayback();
-                setStatus(`${labels[preset]} preset loaded. Ready to play.`);
+                setStatus(`${PRESET_LABELS[preset]} preset loaded. Ready to play.`);
             });
 
-            startBtn.addEventListener('click', () => {
-                if (!loadedText) {
-                    setStatus('Please select a text file first.');
+            startBtn.addEventListener('click', async () => {
+                if (isStarting || isPlaying) return;
+                if (loadedCharacters.length === 0) {
+                    setStatus('Please select a file or preset first.');
                     return;
                 }
 
-                initAudio();
+                isStarting = true;
+                try {
+                    await initAudio();
+                } catch (err) {
+                    setStatus(`Audio initialization failed: ${err.message}`);
+                    isStarting = false;
+                    return;
+                }
+                isStarting = false;
 
                 if (characterIndex === 0) {
-                    characters = loadedText.toUpperCase().split('');
-                    bannerText.innerHTML = '';
+                    bannerText.textContent = '';
                 }
 
                 saveWavBtn.disabled = true;
@@ -549,15 +743,12 @@
 
             pauseBtn.addEventListener('click', () => {
                 if (!isPlaying) return;
-                isPlaying = false;
-                clearAllTimeouts();
-
-                if (audioContext && gainNode) {
-                    const now = audioContext.currentTime;
-                    gainNode.gain.cancelScheduledValues(now);
-                    gainNode.gain.setValueAtTime(gainNode.gain.value, now);
-                    gainNode.gain.linearRampToValueAtTime(0, now + RAMP_SEC);
+                if (audioContext) {
+                    flushDueUiEvents(audioContext.currentTime);
                 }
+                isPlaying = false;
+                clearUiSync();
+                fadeOutAudio();
 
                 startBtn.textContent = 'Resume Playback';
                 startBtn.classList.remove('hidden');
@@ -572,72 +763,18 @@
 
             speedSelect.addEventListener('change', () => {
                 if (!isPlaying) return;
-                clearAllTimeouts();
-
-                if (audioContext && gainNode) {
-                    const now = audioContext.currentTime;
-                    gainNode.gain.cancelScheduledValues(now);
-                    gainNode.gain.setValueAtTime(gainNode.gain.value, now);
-                    gainNode.gain.linearRampToValueAtTime(0, now + RAMP_SEC);
+                if (audioContext) {
+                    flushDueUiEvents(audioContext.currentTime);
                 }
-
+                clearUiSync();
+                fadeOutAudio();
                 schedulePlaybackFromIndex();
             });
 
-            function buildWavBuffer(text, wpm) {
-                const dotSec = 1.2 / wpm;
-                const dashSec = 3 * dotSec;
-                const dotSamples = Math.round(dotSec * WAV_SAMPLE_RATE);
-                const dashSamples = Math.round(dashSec * WAV_SAMPLE_RATE);
-                const rampSamples = Math.round(RAMP_SEC * WAV_SAMPLE_RATE);
-                const phaseIncrement = (2 * Math.PI * TONE_FREQ) / WAV_SAMPLE_RATE;
-
-                const upperChars = text.toUpperCase().split('');
-                const pcmSamples = [];
-                let phase = 0;
-
-                function pushSilence(count) {
-                    for (let i = 0; i < count; i++) {
-                        pcmSamples.push(0);
-                    }
-                }
-
-                function pushTone(totalSamples) {
-                    const ramp = Math.min(rampSamples, Math.floor(totalSamples / 2));
-                    for (let i = 0; i < totalSamples; i++) {
-                        let env = TONE_GAIN;
-                        if (i < ramp) {
-                            env = TONE_GAIN * (i / ramp);
-                        } else if (i >= totalSamples - ramp) {
-                            env = TONE_GAIN * ((totalSamples - 1 - i) / ramp);
-                        }
-                        const sample = Math.sin(phase) * env;
-                        pcmSamples.push(Math.max(-32768, Math.min(32767, Math.round(sample * 32767))));
-                        phase += phaseIncrement;
-                        if (phase >= 2 * Math.PI) {
-                            phase -= 2 * Math.PI;
-                        }
-                    }
-                }
-
-                for (let i = 0; i < upperChars.length; i++) {
-                    const ch = upperChars[i];
-                    if (ch === ' ') {
-                        pushSilence(7 * dotSamples);
-                        continue;
-                    }
-
-                    const pattern = MORSE_TABLE[ch];
-                    if (!pattern) continue;
-
-                    for (let j = 0; j < pattern.length; j++) {
-                        pushTone(pattern[j] === '-' ? dashSamples : dotSamples);
-                        pushSilence(dotSamples); // inter-element gap
-                    }
-                    pushSilence(2 * dotSamples); // extra 2 dots = 3-dot inter-letter gap
-                }
-
-                const dataLength = pcmSamples.length * 2;
+            function buildWavBuffer(chars, wpm) {
+                const timeline = buildMorseTimeline(chars, 0, wpm);
+                const totalSamples = Math.ceil(timeline.totalDurationSec * WAV_SAMPLE_RATE);
+                const dataLength = totalSamples * 2;
                 const buffer = new ArrayBuffer(44 + dataLength);
                 const view = new DataView(buffer);
 
@@ -652,27 +789,56 @@
                 view.setUint32(4, 36 + dataLength, true);
                 writeString(8, 'WAVE');
                 writeString(12, 'fmt ');
-                view.setUint32(16, 16, true);                // PCM chunk size
-                view.setUint16(20, 1, true);                 // Audio format: PCM
-                view.setUint16(22, 1, true);                 // Channels: 1 (mono)
-                view.setUint32(24, WAV_SAMPLE_RATE, true);   // Sample rate
+                view.setUint32(16, 16, true);                  // PCM chunk size
+                view.setUint16(20, 1, true);                   // Audio format: PCM
+                view.setUint16(22, 1, true);                   // Channels: 1 (mono)
+                view.setUint32(24, WAV_SAMPLE_RATE, true);     // Sample rate
                 view.setUint32(28, WAV_SAMPLE_RATE * 2, true); // Byte rate
-                view.setUint16(32, 2, true);                 // Block align
-                view.setUint16(34, 16, true);                // Bits per sample
+                view.setUint16(32, 2, true);                   // Block align
+                view.setUint16(34, 16, true);                  // Bits per sample
                 writeString(36, 'data');
                 view.setUint32(40, dataLength, true);
 
-                let offset = 44;
-                for (let i = 0; i < pcmSamples.length; i++) {
-                    view.setInt16(offset, pcmSamples[i], true);
-                    offset += 2;
+                // ArrayBuffer is zero-initialized, so silence gaps need no writes.
+                const rampSamples = Math.round(RAMP_SEC * WAV_SAMPLE_RATE);
+                const phaseIncrement = (2 * Math.PI * TONE_FREQ) / WAV_SAMPLE_RATE;
+
+                for (let t = 0; t < timeline.tones.length; t++) {
+                    const tone = timeline.tones[t];
+                    const startSample = Math.round(tone.start * WAV_SAMPLE_RATE);
+                    const toneSamples = Math.round(tone.duration * WAV_SAMPLE_RATE);
+                    const ramp = Math.min(rampSamples, Math.floor(toneSamples / 2));
+
+                    let phase = 0;
+                    for (let i = 0; i < toneSamples; i++) {
+                        const sampleIdx = startSample + i;
+                        if (sampleIdx >= totalSamples) break;
+
+                        let env = TONE_GAIN;
+                        if (ramp > 0) {
+                            if (i < ramp) {
+                                env = TONE_GAIN * (i / ramp);
+                            } else if (i >= toneSamples - ramp) {
+                                env = TONE_GAIN * ((toneSamples - 1 - i) / ramp);
+                            }
+                        }
+
+                        const sample = Math.sin(phase) * env;
+                        const pcm = Math.max(-32768, Math.min(32767, Math.round(sample * 32767)));
+                        view.setInt16(44 + sampleIdx * 2, pcm, true);
+
+                        phase += phaseIncrement;
+                        if (phase >= 2 * Math.PI) {
+                            phase -= 2 * Math.PI;
+                        }
+                    }
                 }
 
                 return buffer;
             }
 
             saveWavBtn.addEventListener('click', () => {
-                if (!loadedText) return;
+                if (loadedCharacters.length === 0) return;
 
                 setStatus('Generating WAV file...');
                 startBtn.disabled = true;
@@ -682,27 +848,30 @@
                 setTimeout(() => {
                     try {
                         const wpm = parseInt(speedSelect.value, 10);
-                        const wavBuffer = buildWavBuffer(loadedText, wpm);
+                        const wavBuffer = buildWavBuffer(loadedCharacters, wpm);
                         const blob = new Blob([wavBuffer], { type: 'audio/wav' });
                         const url = URL.createObjectURL(blob);
 
                         const link = document.createElement('a');
                         link.href = url;
-                        link.download = 'morse_code_playback.wav';
+                        link.download = `${sourceName}_${wpm}wpm.wav`;
                         document.body.appendChild(link);
                         link.click();
                         document.body.removeChild(link);
 
-                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        setTimeout(() => URL.revokeObjectURL(url), 10000);
                         setStatus('WAV file saved successfully!');
                     } catch (err) {
                         setStatus(`Error generating WAV: ${err.message}`);
                     } finally {
-                        startBtn.disabled = !loadedText;
-                        saveWavBtn.disabled = !loadedText;
+                        const hasText = loadedCharacters.length > 0;
+                        startBtn.disabled = !hasText;
+                        saveWavBtn.disabled = !hasText;
                     }
                 }, 0);
             });
+
+            window.addEventListener('pagehide', teardownAudio);
         })();
     </script>
 </body>
